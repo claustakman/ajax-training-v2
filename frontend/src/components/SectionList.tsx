@@ -1410,9 +1410,23 @@ function SectionBlock({ section, sectionType, sectionIndex, exercises, canEdit, 
           sectionTypeLabel={sectionType.label}
           exerciseCount={exList.length}
           exerciseDefs={exercises}
-          onLoad={exs => {
-            onUpdate({ exercises: exs });
-            onToast('Skabelon indlæst ✓');
+          onLoad={(exs, blocks) => {
+            // Append: skabelonens øvelser tilføjes efter de eksisterende.
+            // Blok-id'er omdøbes, så de ikke kolliderer med sektionens egne blokke.
+            const idMap: Record<string, string> = {};
+            const newBlocks = { ...(section.blocks ?? {}) };
+            for (const [oldId, cfg] of Object.entries(blocks ?? {})) {
+              const nid = crypto.randomUUID();
+              idMap[oldId] = nid;
+              newBlocks[nid] = { ...cfg };
+            }
+            const appended = exs.map(e => {
+              if (!e.block) return e;
+              return idMap[e.block] ? { ...e, block: idMap[e.block] } : { ...e, block: undefined };
+            });
+            const updated = normalizeBlocks({ ...section, exercises: [...exList, ...appended], blocks: newBlocks });
+            onUpdate({ exercises: updated.exercises, blocks: updated.blocks });
+            onToast('Skabelon tilføjet ✓');
           }}
           onClose={() => setShowLoadSection(false)}
         />
@@ -1548,7 +1562,7 @@ function LoadSectionTemplateModal({ teamId, sectionTypeId, sectionTypeLabel, exe
   sectionTypeLabel: string;
   exerciseCount: number;
   exerciseDefs: Exercise[];
-  onLoad: (exercises: SectionExercise[]) => void;
+  onLoad: (exercises: SectionExercise[], blocks?: Section['blocks']) => void;
   onClose: () => void;
 }) {
   const [templates, setTemplates] = useState<import('../lib/types').Template[]>([]);
@@ -1571,7 +1585,7 @@ function LoadSectionTemplateModal({ teamId, sectionTypeId, sectionTypeLabel, exe
     const raw = tmpl.sections[0];
     if (!raw) return;
     const exercises = raw.exercises.map(e => ({ ...e, done: false }));
-    onLoad(exercises);
+    onLoad(exercises, raw.blocks);
     onClose();
   }
 
@@ -1597,12 +1611,12 @@ function LoadSectionTemplateModal({ teamId, sectionTypeId, sectionTypeLabel, exe
         {/* Advarsel */}
         {exerciseCount > 0 && (
           <div style={{
-            background: '#fef3c7', border: '1px solid #f59e0b', borderRadius: 8,
-            padding: '11px 20px', marginBottom: 14, fontSize: 13, color: '#78350f',
+            background: 'rgba(37, 99, 235, 0.08)', border: '1px solid var(--blue)', borderRadius: 8,
+            padding: '11px 20px', marginBottom: 14, fontSize: 13, color: 'var(--text)',
             display: 'flex', gap: 8, alignItems: 'flex-start',
           }}>
-            <span>⚠</span>
-            <span>Dette erstatter sektionens nuværende {exerciseCount} øvelse{exerciseCount !== 1 ? 'r' : ''}.</span>
+            <span>ℹ️</span>
+            <span>Skabelonens øvelser tilføjes efter sektionens nuværende {exerciseCount} øvelse{exerciseCount !== 1 ? 'r' : ''}.</span>
           </div>
         )}
 
